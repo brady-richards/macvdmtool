@@ -46,6 +46,8 @@ Commands:
   reboot debugusb - reboot the target and enter debugusb mod
   dfu - put the target into DFU mode
   nop - do nothing
+  actions - get supported actions
+  action <id> - get action info
 ```
 
 For serial mode use `/dev/cu.debug_console` on the local machine as your serial device. To use it with m1n1, `export M1N1DEVICE=/dev/cu.debug-console`.<br>
