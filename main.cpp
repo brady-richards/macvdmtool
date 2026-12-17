@@ -4,6 +4,7 @@
 #include "AppleHPMLib.h"
 #include "ssops.h"
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -356,26 +357,97 @@ int DoDFU(HPMPluginInstance &inst, int no)
     return 0;
 }
 
+void Usage(const char *argv0)
+{
+    printf("Usage: %s [-p <rid>] <command>\n", argv0);
+    printf("Commands:\n");
+    printf("  serial - enter serial mode on both ends\n");
+    printf("  debugusb - enter debugusb mode on the target\n");
+    printf("  reboot - reboot the target\n");
+    printf("  reboot serial - reboot the target and enter serial mode\n");
+    printf("  reboot debugusb - reboot the target and enter debugusb mode\n");
+    printf("  dfu - put the target into DFU mode\n");
+    printf("  nop - do nothing\n");
+    printf("  actions - get supported actions\n");
+    printf("  action <id> - get action info\n");
+    printf("Options:\n");
+    printf("  -p <rid> - use the local USB-C port with this RID (default 0);\n");
+    printf("             list them with: ioreg -c AppleHPM -r -d1 | grep RID\n");
+    printf("\n");
+    printf("Every command must run as root (sudo).\n");
+    printf("\n");
+    printf("Connect the two Macs by their DFU ports. Facing the side or back named:\n");
+    printf("  MacBook Air, 2025 and later          rightmost USB-C port, left side\n");
+    printf("  MacBook Air, earlier                 leftmost USB-C port, left side\n");
+    printf("  MacBook Pro 14\" M4/M5/M6             rightmost USB-C port, left side\n");
+    printf("    (not Pro or Max)\n");
+    printf("  MacBook Pro, all other models        leftmost USB-C port, left side\n");
+    printf("  MacBook Neo                          leftmost USB-C port, left side\n");
+    printf("  Mac mini, 2025 and later             middle USB-C port, back\n");
+    printf("  Mac mini, earlier                    leftmost USB-C port, back\n");
+    printf("  iMac                                 rightmost USB-C port, back\n");
+    printf("  Mac Studio                           rightmost USB-C port, back\n");
+    printf("  Mac Pro (tower)                      top, USB-C port farthest from power button\n");
+    printf("  Mac Pro (rack)                       front, USB-C port closest to power button\n");
+    printf("Source: https://support.apple.com/en-us/120694\n");
+}
+
 int main2(int argc, char **argv)
 {
     int rid = 0, base = 1;
-    if (argc >= 3 && std::string(argv[1]) == "-p") {
-        rid = atoi(argv[2]);
+    if (argc >= 2 && std::string(argv[1]) == "-p") {
+        char *end = nullptr;
+        long v = argc >= 3 ? strtol(argv[2], &end, 0) : -1;
+        if (argc < 3 || *argv[2] == '\0' || *end != '\0' || v < 0 || v > INT32_MAX) {
+            fprintf(stderr, "-p needs a port RID, a non-negative integer\n");
+            return 1;
+        }
+        rid = (int)v;
         base = 3;
     }
 
     if (argc < base + 1) {
-        printf("Usage: %s [-p <rid>] <command>\n", argv[0]);
-        printf("Commands:\n");
-        printf("  serial - enter serial mode on both ends\n");
-        printf("  debugusb - enter debugusb mode on the target\n");
-        printf("  reboot - reboot the target\n");
-        printf("  reboot serial - reboot the target and enter serial mode\n");
-        printf("  reboot debugusb - reboot the target and enter debugusb mode\n");
-        printf("  dfu - put the target into DFU mode\n");
-        printf("  nop - do nothing\n");
-        printf("  actions - get supported actions\n");
-        printf("  action <id> - get action info\n");
+        Usage(argv[0]);
+        return 1;
+    }
+
+    std::string cmd = argv[base];
+    std::string arg = "";
+
+    if (argc >= base + 2)
+        arg = argv[base + 1];
+
+    // Check the command line before touching the port controller: a bad
+    // command found after entering DBMa mode would still have changed state.
+    uint16_t action = 0;
+    if (cmd == "action") {
+        char *end = nullptr;
+        unsigned long v = arg.empty() ? 0 : strtoul(arg.c_str(), &end, 0);
+        if (arg.empty() || *end != '\0' || v > 0xffff) {
+            fprintf(stderr, "action needs an action id from 0 to 0xffff\n");
+            return 1;
+        }
+        action = (uint16_t)v;
+    } else if (cmd == "reboot") {
+        if (arg != "" && arg != "serial" && arg != "debugusb") {
+            fprintf(stderr, "reboot takes no mode, or serial or debugusb\n");
+            return 1;
+        }
+    } else if (cmd != "serial" && cmd != "debugusb" && cmd != "dfu" &&
+               cmd != "nop" && cmd != "actions") {
+        fprintf(stderr, "Unknown command: %s\n\n", cmd.c_str());
+        Usage(argv[0]);
+        return 1;
+    }
+
+    if (geteuid() != 0) {
+        fprintf(stderr,
+                "%s must run as root to talk to the USB-C port controller.\n"
+                "Run it again with sudo:\n  sudo",
+                argv[0]);
+        for (int i = 0; i < argc; i++)
+            fprintf(stderr, " %s", argv[i]);
+        fprintf(stderr, "\n");
         return 1;
     }
 
@@ -410,12 +482,6 @@ int main2(int argc, char **argv)
             throw failure("Failed to enter DBMa mode");
     }
 
-    std::string cmd = argv[base];
-    std::string arg = "";
-
-    if (argc >= base + 2)
-        arg = argv[base + 1];
-
     if (cmd == "serial") {
         return DoSerial(*inst, no);
     } else if (cmd == "debugusb") {
@@ -442,12 +508,10 @@ int main2(int argc, char **argv)
     } else if (cmd == "actions") {
         return DoActions(*inst, no);
     } else if (cmd == "action") {
-        uint16_t action = static_cast<uint16_t>(std::stoul(arg, nullptr, 0));
         return DoActionInfo(*inst, no, action);
     }
 
-    printf("Unknown command\n");
-    return 1;
+    return 0;
 }
 
 int main(int argc, char **argv)

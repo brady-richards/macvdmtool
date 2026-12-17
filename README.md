@@ -23,31 +23,47 @@ Access to the serial console device on macOS Monterey (12) and Ventura (13) was 
 
 ## Building
 
-Install the XCode commandline tools and type `make`.
+Install the XCode commandline tools and type `make`. To install it, `sudo make install` (into `/usr/local/bin`; pass `PREFIX=` to `make` to change that, and `DESTDIR=` to stage it for packaging).
 
 ## Usage
 
-Connect the two devices via their DFU ports. That's:
- - the rear port on MacBook Air and 13" MacBook Pro
- - the port next to the MagSafe connector on the 14" and 16" MacBook Pro
- - the port nearest to the power plug on Mac Mini
+Connect the two devices via their DFU ports. Facing the side or back named, that's:
+
+| Mac | DFU port |
+|---|---|
+| MacBook Air, 2025 and later | rightmost USB-C port, left side |
+| MacBook Air, earlier | leftmost USB-C port, left side |
+| MacBook Pro 14" with M4, M5 or M6 (not Pro or Max) | rightmost USB-C port, left side |
+| MacBook Pro, all other models | leftmost USB-C port, left side |
+| MacBook Neo | leftmost USB-C port, left side |
+| Mac mini, 2025 and later | middle USB-C port, back |
+| Mac mini, earlier | leftmost USB-C port, back |
+| iMac | rightmost USB-C port, back |
+| Mac Studio | rightmost USB-C port, back |
+| Mac Pro (tower) | top, USB-C port farthest from the power button |
+| Mac Pro (rack) | front, USB-C port closest to the power button |
+
+Source: Apple's [How to identify the DFU port on Mac](https://support.apple.com/en-us/120694). `macvdmtool` with no arguments prints the same table.
 
 For debugusb mode USB 2.0-only cables like Apple includes for non-Magsafe Macbooks do work. For serial mode a *USB 3.0 compatible* (SuperSpeed) Type C cable. USB 2.0-only cables, including most cables meant for charging, will not work, as they do not have the required pins. Thunderbolt cables work too.
 
-Run it as root (`sudo ./macvdmtool`).
+Run it as root (`sudo ./macvdmtool`). Every command talks to the USB-C port controller, which needs root; run unprivileged, it says so and stops before touching the port.
 
 ```
-Usage: ./macvdmtool <command>
+Usage: ./macvdmtool [-p <rid>] <command>
 Commands:
   serial - enter serial mode on both ends
-  debugusb - enter debug usb mode on the target
+  debugusb - enter debugusb mode on the target
   reboot - reboot the target
   reboot serial - reboot the target and enter serial mode
-  reboot debugusb - reboot the target and enter debugusb mod
+  reboot debugusb - reboot the target and enter debugusb mode
   dfu - put the target into DFU mode
   nop - do nothing
   actions - get supported actions
   action <id> - get action info
+Options:
+  -p <rid> - use the local USB-C port with this RID (default 0);
+             list them with: ioreg -c AppleHPM -r -d1 | grep RID
 ```
 
 For serial mode use `/dev/cu.debug_console` on the local machine as your serial device. To use it with m1n1, `export M1N1DEVICE=/dev/cu.debug-console`.<br>
