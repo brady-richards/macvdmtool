@@ -1,20 +1,35 @@
 #compdef macvdmtool
 
-# Lists this Mac's USB-C port RIDs from ioreg, which needs no root, described
-# by port number and whether something is plugged in. Other port types, such
-# as MagSafe, carry no VDM transport and are left out.
+# Prints "RID:description" for each of this Mac's USB-C ports, from ioreg,
+# which needs no root. Other port types, such as MagSafe, carry no VDM
+# transport and are left out. ioreg gives no physical position, so ports are
+# described by position only on models in the table; elsewhere a port gets
+# no description beyond "connected".
+# The bash completion, macvdmtool.bash, carries a copy of this awk.
+_macvdmtool_ports() {
+  ioreg -c AppleHPM -r -d3 -l 2>/dev/null |
+    awk -v model="$(sysctl -n hw.model 2>/dev/null)" '
+      BEGIN {
+        # Receptacle numbers (PortNumber) by position, per model.
+        if (model == "Mac15,8") { loc[1] = "back left"; loc[2] = "front left"; loc[3] = "right" }
+      }
+      /"RID" = /                 { rid = $NF }
+      /"PortTypeDescription" = / { sub(/.*= "/, ""); sub(/"$/, ""); type[rid] = $0 }
+      /"PortNumber" = /          { num[rid] = $NF }
+      /"ConnectionActive" = /    { act[rid] = $NF }
+      END { for (r in type) if (type[r] == "USB-C") {
+              d = loc[num[r]]
+              if (act[r] == "Yes") d = d (d == "" ? "" : ", ") "connected"
+              print r (d == "" ? "" : ":" d) } }' |
+    sort -n
+}
+
 _macvdmtool_rids() {
   local -a rids
-  rids=( ${(f)"$(ioreg -c AppleHPM -r -d3 -l 2>/dev/null | awk '
-    /"RID" = /                 { rid = $NF }
-    /"PortTypeDescription" = / { sub(/.*= "/, ""); sub(/"$/, ""); type[rid] = $0 }
-    /"PortNumber" = /          { num[rid] = $NF }
-    /"ConnectionActive" = /    { act[rid] = $NF }
-    END { for (r in type) if (type[r] == "USB-C")
-            print r ":USB-C port " num[r] (act[r] == "Yes" ? ", connected" : "") }' |
-    sort -n)"} )
+  rids=( ${(f)"$(_macvdmtool_ports)"} )
+
   # A typed word that isn't a number is matched, case- and space-insensitively,
-  # against the descriptions, and replaced by the RID: `-p port3` or `-p conn`.
+  # against the descriptions, and replaced by the RID: `-p back` or `-p conn`.
   if [[ -n $PREFIX$SUFFIX && $PREFIX$SUFFIX != <-> ]]; then
     local word=${${(L)PREFIX}// /}${${(L)SUFFIX}// /} r
     local -a hits disp
