@@ -13,6 +13,25 @@ _macvdmtool_rids() {
     END { for (r in type) if (type[r] == "USB-C")
             print r ":USB-C port " num[r] (act[r] == "Yes" ? ", connected" : "") }' |
     sort -n)"} )
+  # A typed word that isn't a number is matched, case- and space-insensitively,
+  # against the descriptions, and replaced by the RID: `-p port3` or `-p conn`.
+  if [[ -n $PREFIX$SUFFIX && $PREFIX$SUFFIX != <-> ]]; then
+    local word=${${(L)PREFIX}// /}${${(L)SUFFIX}// /} r
+    local -a hits disp
+    for r in $rids; do
+      [[ ${${(L)r#*:}// /} == *$word* ]] || continue
+      hits+=( ${r%%:*} )
+      disp+=( "${r%%:*} -- ${r#*:}" )
+    done
+    (( $#hits )) || return 1
+    _wanted rids expl 'port RID' compadd -U -ld disp -a hits
+    # Several matches: list them and keep the typed word, rather than erasing
+    # it; another Tab then cycles through the RIDs.
+    if (( $#hits > 1 )); then
+      [[ $compstate[old_list] == shown ]] && compstate[insert]=menu || compstate[insert]=
+    fi
+    return 0
+  fi
   _describe -t rids 'port RID' rids
 }
 

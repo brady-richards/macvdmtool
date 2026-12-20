@@ -9,10 +9,25 @@ _macvdmtool() {
 
   if [[ $prev == -p ]]; then
     # USB-C ports only: MagSafe and other port types carry no VDM transport.
-    COMPREPLY=($(compgen -W "$(ioreg -c AppleHPM -r -d3 -l 2>/dev/null | awk '
+    # A word that isn't a number is matched against "USB-C port N" and
+    # "connected", ignoring case and spaces, and replaced by the RID.
+    local rids rid desc word
+    word=$(tr "[:upper:]" "[:lower:]" <<<"$cur")
+    rids=$(ioreg -c AppleHPM -r -d3 -l 2>/dev/null | awk '
       /"RID" = /                 { rid = $NF }
       /"PortTypeDescription" = / { type[rid] = $NF }
-      END { for (r in type) if (type[r] == "\"USB-C\"") print r }' | sort -n)" -- "$cur"))
+      /"PortNumber" = /          { num[rid] = $NF }
+      /"ConnectionActive" = /    { act[rid] = $NF }
+      END { for (r in type) if (type[r] == "\"USB-C\"")
+              print r ":usb-cport" num[r] (act[r] == "Yes" ? "connected" : "") }' | sort -n)
+    COMPREPLY=()
+    while IFS=: read -r rid desc; do
+      if [[ -z $cur || $cur =~ ^[0-9]+$ ]]; then
+        [[ $rid == "$cur"* ]] && COMPREPLY+=("$rid")
+      elif [[ $desc == *"${word// /}"* ]]; then
+        COMPREPLY+=("$rid")
+      fi
+    done <<<"$rids"
     return
   fi
 
