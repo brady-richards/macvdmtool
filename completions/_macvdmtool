@@ -1,11 +1,19 @@
 #compdef macvdmtool
 
-# Port RIDs come from ioreg, which needs no root, so `-p <Tab>` lists the
-# RIDs this Mac actually has.
+# Lists this Mac's USB-C port RIDs from ioreg, which needs no root, described
+# by port number and whether something is plugged in. Other port types, such
+# as MagSafe, carry no VDM transport and are left out.
 _macvdmtool_rids() {
   local -a rids
-  rids=( ${(f)"$(ioreg -c AppleHPM -r -d1 2>/dev/null | sed -n 's/.*"RID" = \([0-9][0-9]*\).*/\1/p' | sort -un)"} )
-  _wanted rids expl 'port RID' compadd -a rids
+  rids=( ${(f)"$(ioreg -c AppleHPM -r -d3 -l 2>/dev/null | awk '
+    /"RID" = /                 { rid = $NF }
+    /"PortTypeDescription" = / { sub(/.*= "/, ""); sub(/"$/, ""); type[rid] = $0 }
+    /"PortNumber" = /          { num[rid] = $NF }
+    /"ConnectionActive" = /    { act[rid] = $NF }
+    END { for (r in type) if (type[r] == "USB-C")
+            print r ":USB-C port " num[r] (act[r] == "Yes" ? ", connected" : "") }' |
+    sort -n)"} )
+  _describe -t rids 'port RID' rids
 }
 
 _macvdmtool() {

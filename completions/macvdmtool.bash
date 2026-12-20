@@ -8,8 +8,11 @@ _macvdmtool() {
   }
 
   if [[ $prev == -p ]]; then
-    COMPREPLY=($(compgen -W "$(ioreg -c AppleHPM -r -d1 2>/dev/null |
-      sed -n 's/.*"RID" = \([0-9][0-9]*\).*/\1/p' | sort -un)" -- "$cur"))
+    # USB-C ports only: MagSafe and other port types carry no VDM transport.
+    COMPREPLY=($(compgen -W "$(ioreg -c AppleHPM -r -d3 -l 2>/dev/null | awk '
+      /"RID" = /                 { rid = $NF }
+      /"PortTypeDescription" = / { type[rid] = $NF }
+      END { for (r in type) if (type[r] == "\"USB-C\"") print r }' | sort -n)" -- "$cur"))
     return
   fi
 
