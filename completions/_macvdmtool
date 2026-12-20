@@ -1,0 +1,46 @@
+#compdef macvdmtool
+
+# Port RIDs come from ioreg, which needs no root, so `-p <Tab>` lists the
+# RIDs this Mac actually has.
+_macvdmtool_rids() {
+  local -a rids
+  rids=( ${(f)"$(ioreg -c AppleHPM -r -d1 2>/dev/null | sed -n 's/.*"RID" = \([0-9][0-9]*\).*/\1/p' | sort -un)"} )
+  _wanted rids expl 'port RID' compadd -a rids
+}
+
+_macvdmtool() {
+  local curcontext=$curcontext state line
+  local -a commands
+  commands=(
+    'serial:enter serial mode on both ends'
+    'debugusb:enter debugusb mode on the target'
+    'reboot:reboot the target'
+    'dfu:put the target into DFU mode'
+    'nop:do nothing'
+    'actions:get supported actions'
+    'action:get action info'
+  )
+
+  _arguments -C \
+    '-p[use the local USB-C port with this RID]:port RID:_macvdmtool_rids' \
+    '1:command:->command' \
+    '2:argument:->argument' && return
+
+  case $state in
+    command)
+      _describe -t commands 'macvdmtool command' commands ;;
+    argument)
+      case $line[1] in
+        reboot)
+          local -a modes=(
+            'serial:reboot and enter serial mode'
+            'debugusb:reboot and enter debugusb mode'
+          )
+          _describe -t modes 'mode after reboot' modes ;;
+        action)
+          _message 'action id (list them with: macvdmtool actions)' ;;
+      esac ;;
+  esac
+}
+
+_macvdmtool "$@"
